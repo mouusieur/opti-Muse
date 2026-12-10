@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'"
+    />
+    <title>opti-Muse</title>
+    <link rel="stylesheet" href="./app.css" />
+  </head>
+  <body>
+    <div id="app" data-theme="dark">
+      <header id="titlebar">
+        <div class="tb-brand drag">
+          <svg class="tb-logo" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+            <rect x="1.5" y="1.5" width="29" height="29" rx="9" fill="#c8f751" stroke="#0d0d12" stroke-width="2.4" />
+            <path d="M7 20.5c2.2-2.6 4.4-3.9 6.6-3.9 2.2 0 3.2 1.3 4.4 1.3 1.2 0 2.4-1.3 4.6-3.9" stroke="#0d0d12" stroke-width="2.6" stroke-linecap="round" />
+            <path d="M7 25c2.2-2.6 4.4-3.9 6.6-3.9 2.2 0 3.2 1.3 4.4 1.3 1.2 0 2.4-1.3 4.6-3.9" stroke="#0d0d12" stroke-width="2.6" stroke-linecap="round" opacity=".38" />
+            <path d="M17.8 6.2l-5.4 7.1h3.6l-1.4 5.4 5.8-7.6h-3.7l1.1-4.9z" fill="#0d0d12" />
+          </svg>
+          <span class="tb-name">opti-<em>Muse</em></span>
+          <span class="tb-ver" id="tb-ver">v1.0.0</span>
+        </div>
+        <div class="tb-spacer drag"></div>
+        <div class="tb-status drag">
+          <span class="status-pill" id="tb-net"><span class="dot"></span><span id="tb-net-txt">…</span></span>
+        </div>
+      </header>
+
+      <div id="shell">
+        <nav id="sidebar">
+          <div class="nav-section">Pilotage</div>
+          <button class="nav-item" data-route="dashboard" data-i18n="nav.dashboard"></button>
+          <button class="nav-item" data-route="diagnostic" data-i18n="nav.diagnostic"></button>
+          <button class="nav-item" data-route="boost" data-i18n="nav.boost"></button>
+          <div class="nav-section">Réseau</div>
+          <button class="nav-item" data-route="speed" data-i18n="nav.speed"></button>
+          <button class="nav-item" data-route="wifi" data-i18n="nav.wifi"></button>
+          <button class="nav-item" data-route="data" data-i18n="nav.data"></button>
+          <div class="nav-section">Système</div>
+          <button class="nav-item" data-route="settings" data-i18n="nav.settings"></button>
+          <div class="nav-foot">
+            <div class="foot-chip" id="foot-mode">◐ Mode démo</div>
+            <div class="foot-chip" id="foot-admin">⚙ Standard</div>
+          </div>
+        </nav>
+        <main id="view" tabindex="-1"></main>
+      </div>
+
+      <div id="toasts"></div>
+      <div id="modal-root"></div>
+      <div id="elevate-overlay" hidden>
+        <div class="box">
+          <div class="spinner"></div>
+          <h2>Redémarrage en administrateur…</h2>
+          <p>Acceptez la demande UAC pour laisser opti-Muse appliquer les optimisations profondes.</p>
+        </div>
+      </div>
+    </div>
+    <script src="./app.js"></script>
+  </body>
+</html>

@@ -1,0 +1,7 @@
+node_modules/
+dist/
+src/main/embeds.js
+installer/node_modules/
+installer/dist/
+*.log
+.DS_Store

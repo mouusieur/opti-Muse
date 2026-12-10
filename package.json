@@ -1,0 +1,27 @@
+{
+  "name": "opti-Muse",
+  "productName": "opti-Muse",
+  "version": "1.0.0",
+  "description": "opti-Muse — optimiseur réseau : répare votre Wi-Fi, booste votre connexion et économise vos données.",
+  "main": "src/main/index.js",
+  "license": "MIT",
+  "author": "opti-Muse",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "preview": "node scripts/build.mjs && node scripts/serve.mjs",
+    "start": "node scripts/build.mjs && bun run src/main/index.js",
+    "smoke": "node scripts/build.mjs && node scripts/smoke.mjs",
+    "dist:win": "node scripts/build.mjs && bun build --compile --target=bun-windows-x64 --outfile dist/opti-Muse-Setup.exe src/main/index.js && node scripts/pe-brand.mjs dist/opti-Muse-Setup.exe assets/icon.ico 1.0.0"
+  },
+  "devDependencies": {
+    "@fontsource/inter": "5.3.1",
+    "@fontsource/jetbrains-mono": "5.3.1",
+    "@fontsource/space-grotesk": "5.3.1",
+    "bun": "^1.4.5",
+    "bun-webview2": "^0.4.2",
+    "esbuild": "^0.28.2",
+    "jsdom": "^31.1.0",
+    "rcedit": "^5.0.2",
+    "resedit": "^3.1.1"
+  }
+}
