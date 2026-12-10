@@ -6,3 +6,7 @@ installer/dist/
 *.log
 .DS_Store
 startup.log
+icon.ico
+instance.lock
+settings.json
+startup.log
