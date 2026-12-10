@@ -1,0 +1,22 @@
+{
+  "powerPlan": "high",
+  "monitorInterval": 5000,
+  "autoheal": true,
+  "autohealThreshold": 2,
+  "autostart": false,
+  "closeToTray": false,
+  "dataSaver": {
+    "mode": "off",
+    "backgroundLimitMb": 400,
+    "deferLarge": false
+  },
+  "lastSpeed": null,
+  "speedHistory": [],
+  "events": [
+    {
+      "t": 1796940224119,
+      "type": "monitor",
+      "msg": "Surveillance active"
+    }
+  ]
+}

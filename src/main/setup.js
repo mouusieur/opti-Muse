@@ -6,6 +6,9 @@ const os = require('node:os');
 const { spawn, spawnSync } = require('node:child_process');
 const shortcuts = require('./win-shortcuts');
 const version = require('./version');
+const { log } = require('./log');
+const { peValid } = require('./pecheck');
+const { hasWebView2, openDownload } = require('./webview2check');
 
 const IS_WIN = process.platform === 'win32';
 
@@ -57,7 +60,13 @@ async function runInstall(opts, prog, ctx) {
   const t0 = Date.now();
   const dir = opts.dir || defaultInstallDir();
   const logs = [];
-  const step = (phase, pct, extra = {}) => prog({ phase, pct, ...extra });
+  const step = (phase, pct, extra = {}) => {
+    if (phase === 'prep' || phase === 'done' || phase === 'error') {
+      log('étape', phase, { pct, dir, ...(extra.label ? { label: extra.label } : {}) });
+    }
+    prog({ phase, pct, ...extra });
+  };
+  log('runInstall:', opts);
 
   try {
     step('prep', 4, { label: 'Préparation…' });
@@ -85,12 +94,15 @@ async function runInstall(opts, prog, ctx) {
     logs.push('Moteur natif installé');
 
     step('swap', 72, { label: 'Icône et version…' });
+    // rcedit sur une COPIE, validation MZ/PE, puis remplacement : jamais d'exe corrompu.
     try {
-      if (IS_WIN && ctx.rcedit && ctx.iconIco) {
+      if (IS_WIN && ctx.rcedit && ctx.iconIco && peValid(dstExe)) {
+        const branded = dstExe + '.brand';
+        fs.copyFileSync(dstExe, branded);
         spawnSync(
           ctx.rcedit,
           [
-            dstExe,
+            branded,
             '--icon', ctx.iconIco,
             '--version-string', 'ProductName', 'opti-Muse',
             '--version-string', 'FileDescription', 'opti-Muse — Optimiseur réseau',
@@ -101,8 +113,22 @@ async function runInstall(opts, prog, ctx) {
           ],
           { windowsHide: true, timeout: 20000 }
         );
+        const ok =
+          peValid(branded) &&
+          fs.statSync(branded).size >= Math.floor(fs.statSync(dstExe).size * 0.9);
+        if (ok) {
+          fs.copyFileSync(branded, dstExe);
+          fs.rmSync(branded, { force: true });
+          log('rcedit: icône/version appliquées et vérifiées');
+        } else {
+          fs.rmSync(branded, { force: true });
+          log('rcedit: sortie invalide → exe d’origine conservé');
+        }
       }
-    } catch {}
+    } catch (e) {
+      log('rcedit échoué (non bloquant):', e && e.message);
+      try { fs.rmSync(dstExe + '.brand', { force: true }); } catch {}
+    }
 
     step('shortcuts', 84, { label: 'Raccourcis…' });
     const iconArg = `${dstExe},0`;
@@ -187,6 +213,7 @@ async function run({ exePath, embeds }) {
     } catch {}
   };
 
+  log('── installateur : démarrage ──', { exePath, tmp });
   try {
     fs.rmSync(tmp, { recursive: true, force: true });
   } catch {}
@@ -196,10 +223,20 @@ async function run({ exePath, embeds }) {
   writeB64(path.join(tmp, 'WebView2Loader.dll'), embeds.loader);
   const rcedit = writeB64(path.join(tmp, 'rcedit-x64.exe'), embeds.rcedit);
   const iconIco = writeB64(path.join(tmp, 'icon.ico'), embeds.iconIco);
+  log('binaires extraits:', {
+    runner: fs.statSync(runner).size,
+    loader: fs.statSync(path.join(tmp, 'WebView2Loader.dll')).size,
+  });
+  if (!peValid(runner)) {
+    log('runner.exe EXTRAIT INVALIDE (MZ/PE) — embeds corrompus ?');
+    shortcuts.messageBox('Fichiers d’installation corrompus.\nRéessayez de télécharger le zip.', 'opti-Muse');
+    process.exit(1);
+  }
 
   process.env.BWV2_HOST_EXE = runner;
 
   const { createWindow, serveApp } = await import('bun-webview2');
+  log('bun-webview2 importé');
   const s = embeds.setup;
   const served = serveApp((req) => {
     const p = new URL(req.url).pathname;
@@ -211,14 +248,30 @@ async function run({ exePath, embeds }) {
     return new Response('Not found', { status: 404 });
   });
 
-  const win = await createWindow({
-    title: 'Installation — opti-Muse',
-    width: 820,
-    height: 640,
-    icon: iconIco,
-    url: served.url,
-    dataDir: path.join(tmp, 'wv2'),
-  });
+  log('serveur local:', served.url);
+  let win;
+  try {
+    win = await createWindow({
+      title: 'Installation — opti-Muse',
+      width: 820,
+      height: 640,
+      icon: iconIco,
+      url: served.url,
+      dataDir: path.join(tmp, 'wv2'),
+    });
+    log('fenêtre installateur OK');
+  } catch (e) {
+    log('création fenêtre installateur ÉCHEC:', e && (e.stack || e.message));
+    if (IS_WIN && !hasWebView2()) {
+      shortcuts.messageBox(
+        'opti-Muse a besoin du composant Microsoft WebView2 (inclus dans Windows 11 et avec Edge).\n\nLe téléchargement officiel va s’ouvrir : installez-le, puis relancez opti-Muse.',
+        'opti-Muse — composant manquant'
+      );
+      openDownload();
+      process.exit(1);
+    }
+    throw e;
+  }
 
   const prog = (p) => {
     try {

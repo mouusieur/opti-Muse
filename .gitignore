@@ -5,3 +5,4 @@ installer/node_modules/
 installer/dist/
 *.log
 .DS_Store
+startup.log

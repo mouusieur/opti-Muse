@@ -3,6 +3,53 @@
 // développement (bun run) et désinstallation (--uninstall).
 'use strict';
 
+/* ── Journal + erreurs fatales : AVANT tout autre require, jamais de panne silencieuse ── */
+const { log, file: LOG_FILE } = require('./log');
+
+function fatalDialog(msg) {
+  try {
+    const { spawnSync } = require('node:child_process');
+    const q = (s) => String(s).replace(/'/g, "''");
+    if (process.platform === 'win32') {
+      spawnSync(
+        'powershell.exe',
+        [
+          '-NoProfile', '-NonInteractive', '-Command',
+          `Add-Type -AssemblyName PresentationCore; [System.Windows.MessageBox]::Show('${q(msg)}','opti-Muse — erreur fatale','OK','Error') | Out-Null`,
+        ],
+        { windowsHide: true, timeout: 15000, encoding: 'utf8' }
+      );
+    } else {
+      console.error('[opti-Muse fatal]', msg);
+    }
+  } catch {
+    console.error('[opti-Muse fatal]', msg);
+  }
+}
+
+function onFatal(where, e) {
+  const detail = e && (e.stack || e.message) ? String(e.stack || e.message) : String(e);
+  log(`FATAL ${where}:`, detail);
+  log('→ journal complet :', LOG_FILE);
+  fatalDialog(
+    `opti-Muse n’a pas pu démarrer (${where}).\n\n${(e && e.message) || e}\n\nJournal : ${LOG_FILE}`
+  );
+  process.exit(1);
+}
+
+process.on('uncaughtException', (e) => onFatal('uncaught', e));
+process.on('unhandledRejection', (e) => onFatal('unhandledRejection', e));
+
+log('═══ démarrage ═══', {
+  argv: process.argv,
+  execPath: process.execPath,
+  platform: process.platform,
+  cwd: process.cwd(),
+  node: process.version,
+  bun: typeof Bun !== 'undefined' ? Bun.version : undefined,
+});
+
+/* ── Modules ── */
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
@@ -16,12 +63,22 @@ const monitor = require('./net/monitor');
 const events = require('./events');
 const version = require('./version');
 const shortcuts = require('./win-shortcuts');
+const { hasWebView2, openDownload } = require('./webview2check');
+const { peValid } = require('./pecheck');
 
 const IS_WIN = process.platform === 'win32';
 const exePath = process.execPath;
 const exeDir = path.dirname(exePath);
 const isCompiled = !/bun(?:\.exe)?$/i.test(path.basename(exePath));
 const rawArgs = process.argv.slice(isCompiled ? 1 : 2);
+
+log('embeds:', {
+  html: embeds.app.html.length,
+  js: embeds.app.js.length,
+  css: embeds.app.css.length,
+  runner: embeds.runner.length,
+  setup: embeds.setup.html.length,
+});
 
 /* ───────────────────────── chemins & helpers ───────────────────────── */
 
@@ -51,13 +108,34 @@ function acquireLock() {
   try {
     const old = JSON.parse(fs.readFileSync(lock, 'utf8'));
     if (old.pid && old.pid !== process.pid) {
+      let alive = false;
       try {
         process.kill(old.pid, 0);
-        return { ok: false, lock };
+        alive = true;
       } catch {}
+      if (alive && IS_WIN) {
+        // vérifier que ce pid est bien opti-Muse (réutilisation de pid possible)
+        try {
+          const r = spawnSync(
+            'powershell.exe',
+            ['-NoProfile', '-NonInteractive', '-Command', `(Get-Process -Id ${old.pid} -ErrorAction Stop).Path`],
+            { encoding: 'utf8', windowsHide: true, timeout: 6000 }
+          );
+          const p = (r.stdout || '').trim();
+          if (p && p.toLowerCase() !== exePath.toLowerCase()) {
+            log('verrou périmé : pid', old.pid, 'appartient à', p);
+            alive = false;
+          }
+        } catch {}
+      }
+      if (alive) {
+        log('instance déjà en cours, pid', old.pid);
+        return { ok: false, lock };
+      }
     }
   } catch {}
-  fs.writeFileSync(lock, JSON.stringify({ pid: process.pid, at: Date.now() }));
+  fs.writeFileSync(lock, JSON.stringify({ pid: process.pid, at: Date.now(), exe: exePath }));
+  log('verrou acquis:', lock);
   return { ok: true, lock };
 }
 
@@ -67,38 +145,25 @@ function releaseLock(lock) {
   } catch {}
 }
 
-/** Vérifie la présence du runtime Microsoft WebView2 (requis pour toute fenêtre). */
-function hasWebView2() {
-  if (!IS_WIN) return true;
-  const guids = [
-    'F3017226-FE2A-4295-8BDF-00C3A9A7E4C5', // Evergreen x64
-    '65E4735B-EA6B-4C0C-9C50-9C8C0C6E7E7D',
-  ];
-  const hives = ['HKLM\\SOFTWARE\\WOW6432Node\\Microsoft\\EdgeUpdate\\Clients\\', 'HKLM\\SOFTWARE\\Microsoft\\EdgeUpdate\\Clients\\', 'HKCU\\SOFTWARE\\Microsoft\\EdgeUpdate\\Clients\\'];
-  for (const g of guids) {
-    for (const h of hives) {
-      try {
-        const r = spawnSync('reg.exe', ['query', h + '{' + g + '}', '/v', 'pv'], {
-          windowsHide: true,
-          timeout: 8000,
-        });
-        if (r.status === 0 && /\d+\.\d+\.\d+\./.test(r.stdout || '')) return true;
-      } catch {}
-    }
-  }
-  return false;
-}
-
-function requireWebView2() {
-  if (hasWebView2()) return;
-  shortcuts.messageBox(
-    'opti-Muse nécessite le composant Microsoft WebView2 (inclus dans Windows 11 et avec Edge).\n\nLe téléchargement officiel va s’ouvrir : installez-le, puis relancez opti-Muse.',
-    'opti-Muse — composant manquant'
-  );
+/** Crée la fenêtre ; en échec, diagnostic WebView2 (conseil) puis relance l'erreur. */
+async function createWindowOrDiagnose(opts, context) {
   try {
-    shortcuts.openExternal('https://go.microsoft.com/fwlink/p/?LinkId=2124703');
-  } catch {}
-  process.exit(1);
+    const { createWindow } = await import('bun-webview2');
+    const win = await createWindow(opts);
+    log(`fenêtre ${context} OK`);
+    return win;
+  } catch (e) {
+    log(`création fenêtre ${context} ÉCHEC:`, e && (e.stack || e.message));
+    if (IS_WIN && !hasWebView2()) {
+      shortcuts.messageBox(
+        'opti-Muse a besoin du composant Microsoft WebView2 (inclus dans Windows 11 et avec Edge).\n\nLe téléchargement officiel va s’ouvrir : installez-le, puis relancez opti-Muse.',
+        'opti-Muse — composant manquant'
+      );
+      openDownload();
+      process.exit(1);
+    }
+    throw e;
+  }
 }
 
 /* ───────────────────────── application ───────────────────────── */
@@ -114,6 +179,12 @@ async function runApp() {
   }
   process.env.BWV2_HOST_EXE = path.join(nativeDir, 'runner.exe');
   process.env.OPTIMUSE_PACKAGED = isCompiled ? '1' : '0';
+  log('mode application, native =', nativeDir);
+  if (!peValid(process.env.BWV2_HOST_EXE)) {
+    log('runner.exe INVALIDE (MZ/PE)');
+    shortcuts.messageBox('Fichiers d’installation corrompus (runner.exe).\nRéinstallez opti-Muse.', 'opti-Muse');
+    process.exit(1);
+  }
 
   const lock = acquireLock();
   if (!lock.ok) {
@@ -121,10 +192,12 @@ async function runApp() {
     process.exit(0);
   }
 
-  const { createWindow, serveApp } = await import('bun-webview2');
+  const { serveApp } = await import('bun-webview2');
+  log('bun-webview2 importé');
 
   ipc.register(null);
   monitor.start(settings.get().monitorInterval);
+  log('routeur IPC + surveillance démarrés');
 
   const a = embeds.app;
   const served = serveApp((req) => {
@@ -136,18 +209,22 @@ async function runApp() {
     if (p.endsWith('icon.png')) return new Response(Buffer.from(embeds.iconPng, 'base64'), { headers: { 'Content-Type': 'image/png' } });
     return new Response('Not found', { status: 404 });
   });
+  log('serveur local:', served.url);
 
   const iconPath = writeB64(path.join(settings.userDataDir(), 'icon.ico'), embeds.iconIco);
-  const win = await createWindow({
-    title: 'opti-Muse',
-    width: 1320,
-    height: 860,
-    minWidth: 940,
-    minHeight: 620,
-    icon: iconPath,
-    url: served.url,
-    dataDir: path.join(settings.userDataDir(), 'WebView2'),
-  });
+  const win = await createWindowOrDiagnose(
+    {
+      title: 'opti-Muse',
+      width: 1320,
+      height: 860,
+      minWidth: 940,
+      minHeight: 620,
+      icon: iconPath,
+      url: served.url,
+      dataDir: path.join(settings.userDataDir(), 'WebView2'),
+    },
+    'application'
+  );
 
   const evalIn = (code) => {
     try {
@@ -179,8 +256,10 @@ async function runApp() {
     } else if (op === 'max') win.maximize();
     return null;
   });
+  log('ponts expose prêts (invoke, wincctl)');
 
   win.onClosed(() => {
+    log('fenêtre fermée → arrêt');
     try {
       monitor.stop();
     } catch {}
@@ -203,6 +282,7 @@ async function runSetup() {
 
 async function runUninstall() {
   if (!IS_WIN) process.exit(0);
+  log('mode désinstallation');
   const confirm = spawnSync(
     'powershell.exe',
     [
@@ -230,7 +310,6 @@ async function runUninstall() {
   } catch {}
   try { fs.rmSync(path.join(settings.userDataDir(), 'instance.lock'), { force: true }); } catch {}
 
-  // Auto-suppression différée (on ne peut pas supprimer l'exécutable en cours).
   spawn('cmd.exe', ['/d', '/s', '/c', `ping 127.0.0.1 -n 4 >nul & rmdir /s /q "${dir}"`], {
     detached: true,
     stdio: 'ignore',
@@ -244,15 +323,19 @@ async function runUninstall() {
 (async function main() {
   try {
     if (rawArgs.includes('--uninstall')) return await runUninstall();
-    if (IS_WIN) requireWebView2();
     const forceSetup = rawArgs.includes('--setup');
-    if (forceSetup || (isCompiled && !installedNativeDir())) return await runSetup();
+    const nativeInstalled = !!installedNativeDir();
+    log('mode:', {
+      isCompiled,
+      forceSetup,
+      nativeInstalled,
+      rawArgs,
+      exeDir,
+      setupMode: forceSetup || (isCompiled && !nativeInstalled),
+    });
+    if (forceSetup || (isCompiled && !nativeInstalled)) return await runSetup();
     return await runApp();
   } catch (e) {
-    console.error('opti-Muse fatal:', e);
-    try {
-      shortcuts.messageBox(`opti-Muse n’a pas pu démarrer :\n${e && e.message ? e.message : e}`, 'opti-Muse');
-    } catch {}
-    process.exit(1);
+    onFatal('main', e);
   }
 })();

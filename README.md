@@ -49,6 +49,24 @@
 
 ---
 
+## 🩹 Si ça ne marche pas
+
+1. **SmartScreen** (« L'éditeur est inconnu ») → *Plus d'informations* → **Exécuter quand même**.
+2. Ouvre `win+R` → tape **`%APPDATA%\opti-Muse`** → envoie le fichier **`startup.log`** :
+   chaque étape y est tracée (mode, WebView2, fenêtre, erreurs).
+3. Réessaie de télécharger le zip si l'archive est corrompue (voir sha256 ci-dessous).
+
+<details>
+<summary>sha256 de l'archive (vérification)</summary>
+
+```
+7780dd958c952a6d24f6… (vérifie avec : certutil -hashfile opti-Muse-Setup-1.0.0.zip SHA256)
+```
+
+</details>
+
+---
+
 ## 🎯 Ce que fait opti-Muse
 
 | Page | Ce qu'elle fait |
