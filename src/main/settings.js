@@ -4,11 +4,12 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 function userDataDir() {
-  const base =
-    process.platform === 'win32'
-      ? process.env.APPDATA || path.join(process.env.USERPROFILE || '.', 'AppData', 'Roaming')
-      : process.env.HOME || '/tmp';
-  return path.join(base, 'opti-Muse');
+  if (process.platform === 'win32') {
+    const base = process.env.APPDATA || path.join(process.env.USERPROFILE || '.', 'AppData', 'Roaming');
+    return path.join(base, 'opti-Muse');
+  }
+  // dev hors Windows : dossier caché (évite la collision avec le dépôt ~/opti-Muse)
+  return path.join(process.env.HOME || '/tmp', '.opti-Muse');
 }
 
 const FILE = path.join(userDataDir(), 'settings.json');
