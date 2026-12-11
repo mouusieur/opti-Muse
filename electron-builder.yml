@@ -1,0 +1,31 @@
+appId: com.optimuse.network
+productName: opti-Muse
+copyright: Copyright © 2026 opti-Muse
+directories:
+  output: release
+  buildResources: installer/assets
+files:
+  - dist/**/*
+  - electron/**/*
+  - package.json
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  requestedExecutionLevel: requireAdministrator
+  artifactName: opti-Muse-Setup-${version}.exe
+nsis:
+  oneClick: false
+  perMachine: true
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
+  shortcutName: opti-Muse
+  installerLanguages:
+    - fr_FR
+    - en_US
+  language: "1036"
+  include: installer/custom.nsh
+  runAfterFinish: true
+  deleteAppDataOnUninstall: true

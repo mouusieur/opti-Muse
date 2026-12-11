@@ -1,0 +1,30 @@
+name: Build opti-Muse Windows Installer (.exe)
+
+on:
+  push:
+    branches: [ main, "arena/**" ]
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: npm install && npm install --no-save electron@^35.2.0 electron-builder@^26.0.12
+
+      - name: Build Windows NSIS Installer (.exe)
+        run: npm run build:win
+
+      - name: Upload opti-Muse-Setup.exe artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: opti-Muse-Windows-Installer
+          path: release/*.exe
