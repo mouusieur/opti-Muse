@@ -13,7 +13,7 @@ win:
     - target: nsis
       arch:
         - x64
-  requestedExecutionLevel: requireAdministrator
+  signAndEditExecutable: false
   artifactName: opti-Muse-Setup-${version}.exe
 nsis:
   oneClick: false
@@ -22,7 +22,5 @@ nsis:
   createDesktopShortcut: always
   createStartMenuShortcut: true
   shortcutName: opti-Muse
-  language: "1036"
-  include: installer/custom.nsh
   runAfterFinish: true
   deleteAppDataOnUninstall: true
