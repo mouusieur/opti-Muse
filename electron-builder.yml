@@ -13,7 +13,6 @@ win:
     - target: nsis
       arch:
         - x64
-  signAndEditExecutable: false
   artifactName: opti-Muse-Setup-${version}.exe
 nsis:
   oneClick: false
