@@ -14,10 +14,11 @@ Un design tactile **Néo-Brutaliste Arrondi**, des réglages Windows natifs, **1
 
 ---
 
-### ⬇️ Télécharger `opti-Muse-Setup-1.0.0.exe`
+### ⬇️ Téléchargement direct en 1 clic (Windows 10/11 x64)
 
-👉 **[Accéder aux Builds & Télécharger l'installateur Windows (.exe)](https://github.com/mouusieur/opti-Muse/actions/workflows/build-windows.yml)**  
-*(Ouvrez le dernier workflow réussi → téléchargez l'artefact **`opti-Muse-Windows-Installer`** contenant `opti-Muse-Setup-1.0.0.exe`)*
+[![Télécharger opti-Muse-Setup.exe](https://img.shields.io/badge/%E2%AC%87%EF%B8%8F_T%C3%89L%C3%89CHARGER_opti--Muse--Setup.exe-C8FF2E?style=for-the-badge&logo=windows&logoColor=141414)](https://github.com/mouusieur/opti-Muse/releases/latest/download/opti-Muse-Setup.exe)
+
+*Un seul clic lance le téléchargement direct de l'installateur `.exe` • [Voir toutes les releases](https://github.com/mouusieur/opti-Muse/releases)*
 
 </div>
 

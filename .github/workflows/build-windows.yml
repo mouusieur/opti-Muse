@@ -1,9 +1,12 @@
-name: Build opti-Muse Windows Installer (.exe)
+name: Build & Release opti-Muse Windows Installer (.exe)
 
 on:
   push:
-    branches: [ main, "arena/**" ]
+    branches: [ main ]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build-windows:
@@ -23,8 +26,30 @@ jobs:
       - name: Build Windows NSIS Installer (.exe)
         run: npm run build:win
 
+      - name: Prepare stable 1-click installer filename
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem -Path release -Filter "opti-Muse-Setup-*.exe" | Select-Object -First 1
+          Copy-Item $exe.FullName -Destination "release/opti-Muse-Setup.exe" -Force
+
       - name: Upload opti-Muse-Setup.exe artifact
         uses: actions/upload-artifact@v4
         with:
           name: opti-Muse-Windows-Installer
           path: release/*.exe
+
+      - name: Publish 1-click GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: pwsh
+        run: |
+          $tag = "v1.0.0"
+          $exists = gh release view $tag 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag release/opti-Muse-Setup.exe release/opti-Muse-Setup-*.exe --clobber
+          } else {
+            gh release create $tag release/opti-Muse-Setup.exe release/opti-Muse-Setup-*.exe `
+              --title "⚡ opti-Muse v1.0.0 — Installateur Windows (.exe)" `
+              --notes "Téléchargez **opti-Muse-Setup.exe** ci-dessous pour installer opti-Muse sur Windows 10/11 (x64)." `
+              --latest
+          }
