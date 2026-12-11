@@ -3,6 +3,7 @@ import { JSDOM, VirtualConsole } from 'jsdom';
 import { readFile } from 'node:fs/promises';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const errors = [];
@@ -115,6 +116,66 @@ await sleep(6500);
 const screen = s.querySelector('#setup').dataset.screen;
 check(screen === 'done', `écran de succès atteint (screen=${screen})`);
 check((s.querySelector('#done-dir') || {}).textContent?.length > 3, 'résumé d’installation rempli');
+
+/* ══ Pont réel : bwv2 → routeur IPC, avec la course « nothing exposed » ══ */
+console.log('▸ Pont réel bwv2 → IPC (course d’initialisation simulée)');
+{
+  const require2 = createRequire(import.meta.url);
+  const ipc = require2(join(root, 'src/main/ipc.js'));
+  ipc.register(null);
+
+  const html = await readFile(join(root, 'dist/renderer/index.html'), 'utf8');
+  const code = await readFile(join(root, 'dist/renderer/app.js'), 'utf8');
+  const vc = new VirtualConsole();
+  vc.on('jsdomError', (e) => errors.push(`[bridge] jsdomError: ${e.message}`));
+  vc.on('error', (...a) => errors.push(`[bridge] console.error: ${a.map(String).join(' ')}`));
+  vc.on('warn', () => {});
+  vc.on('log', () => {});
+
+  const dom = new JSDOM(html, {
+    url: 'http://localhost/bridge',
+    runScripts: 'outside-only',
+    pretendToBeVisual: true,
+    virtualConsole: vc,
+  });
+  const bw = dom.window;
+  bw.HTMLCanvasElement.prototype.getContext = () => ctxStub();
+  bw.scrollTo = () => {};
+
+  // bwv2 simulé : rejette « nothing exposed » pendant les 500 ms (la vraie course),
+  // puis route vers le VRAI routeur IPC (comme le main sous Windows).
+  const t0 = Date.now();
+  let bridgeCalls = 0;
+  bw.bwv2 = {
+    call: async (name, ...args) => {
+      bridgeCalls++;
+      if (name !== 'invoke') throw new Error(`nothing exposed under "${name}"`);
+      if (Date.now() - t0 < 500) throw new Error(`bun-webview2: nothing exposed under "${args[0]}"`);
+      return ipc.dispatch(args[0], args[1]);
+    },
+  };
+  try {
+    bw.eval(code);
+  } catch (e) {
+    errors.push(`[bridge] eval: ${e.message}`);
+  }
+
+  let navOk = false;
+  for (let i = 0; i < 120 && !navOk; i++) {
+    await sleep(100);
+    navOk = !!bw.document.querySelector('.nav-item');
+  }
+  check(navOk, 'page rendue malgré la course d’initialisation');
+  check(bridgeCalls > 0, `pont bwv2 sollicité (${bridgeCalls} appels)`);
+  const ver = bw.document.querySelector('#tb-ver');
+  check(!!(ver && /v\d+\.\d+\.\d+/.test(ver.textContent)), `version via IPC réel (${ver && ver.textContent})`);
+  check(!errors.some((e) => e.includes('nothing exposed')), 'aucune erreur « nothing exposed » propagée');
+  check((bw.document.querySelector('#tb-net-txt') || {}).textContent !== undefined, 'pastille de statut présente');
+  bw.location.hash = '#/settings';
+  await sleep(700);
+  const view = bw.document.querySelector('#view');
+  check(!!(view && view.innerHTML.length > 600), `route réglages via pont réel (${view ? view.innerHTML.length : 0} car.)`);
+}
 
 console.log('');
 if (errors.length) {

@@ -251,12 +251,13 @@ async function run({ exePath, embeds }) {
   log('serveur local:', served.url);
   let win;
   try {
+    // Page vierge d'abord : expose AVANT la vraie page (course au chargement).
     win = await createWindow({
       title: 'Installation — opti-Muse',
       width: 820,
       height: 640,
       icon: iconIco,
-      url: served.url,
+      html: '<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;background:#0D0D12;height:100%}</style></head><body></body></html>',
       dataDir: path.join(tmp, 'wv2'),
     });
     log('fenêtre installateur OK');
@@ -339,6 +340,9 @@ async function run({ exePath, embeds }) {
     } catch {}
     process.exit(0);
   });
+
+  await win.navigate(served.url);
+  log('navigation installateur OK');
 }
 
 module.exports = { run, runInstall, defaultInstallDir };

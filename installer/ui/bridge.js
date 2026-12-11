@@ -22,7 +22,20 @@
     return () => subs.get(ch).delete(fn);
   }
 
-  const call = (sub, args) => window.bwv2.call('setup', sub, args);
+  // Résilient : réessaie si le main n'a pas encore exposé « setup ».
+  async function call(sub, args) {
+    let err;
+    for (let i = 0; i < 50; i++) {
+      try {
+        return await window.bwv2.call('setup', sub, args);
+      } catch (e) {
+        err = e;
+        if (!/nothing exposed under/.test(String((e && e.message) || e))) throw e;
+        await new Promise((r) => setTimeout(r, 100));
+      }
+    }
+    throw err;
+  }
 
   window.setupApi = {
     state: () => call('state'),

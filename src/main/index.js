@@ -212,6 +212,8 @@ async function runApp() {
   log('serveur local:', served.url);
 
   const iconPath = writeB64(path.join(settings.userDataDir(), 'icon.ico'), embeds.iconIco);
+  // Page vierge d'abord : on expose les ponts AVANT de charger l'app,
+  // sinon les premiers appels de la page échouent ("nothing exposed").
   const win = await createWindowOrDiagnose(
     {
       title: 'opti-Muse',
@@ -220,7 +222,7 @@ async function runApp() {
       minWidth: 940,
       minHeight: 620,
       icon: iconPath,
-      url: served.url,
+      html: '<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;background:#0D0D12;height:100%}</style></head><body></body></html>',
       dataDir: path.join(settings.userDataDir(), 'WebView2'),
     },
     'application'
@@ -269,6 +271,9 @@ async function runApp() {
     } catch {}
     process.exit(0);
   });
+
+  await win.navigate(served.url);
+  log('navigation application OK');
 
   events.emit({ type: 'ok', msg: `opti-Muse v${version} démarré`, level: 'ok' });
 }

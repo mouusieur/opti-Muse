@@ -2,9 +2,11 @@
 'use strict';
 
 import { createMockApi } from './mock.js';
-import { installBridge } from './bridge.js';
+import { installBridge, installErrorLog } from './bridge.js';
 import * as ui from './ui.js';
 import { applyTheme } from './theme.js';
+
+installErrorLog();
 import * as dashboard from './views/dashboard.js';
 import * as diagnostic from './views/diagnostic.js';
 import * as boost from './views/boost.js';
@@ -175,12 +177,22 @@ function updateFoot() {
 
 /* ── Boucle de statut ── */
 let statusTimer = null;
+let lastStatusErr = null;
 async function pollStatus() {
   try {
     const s = await api.sys.status();
     state.setStatus(s);
     updateNetPill();
-  } catch {}
+    lastStatusErr = null;
+  } catch (e) {
+    const m = String((e && e.message) || e);
+    if (m !== lastStatusErr) {
+      lastStatusErr = m;
+      try {
+        if (window.bwv2) window.bwv2.call('invoke', 'app:log', [`pollStatus: ${m}`]).catch(() => {});
+      } catch {}
+    }
+  }
 }
 
 /* ── Démarrage ── */

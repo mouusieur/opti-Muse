@@ -2,6 +2,37 @@
 // En l'absence de bwv2 (aperçu navigateur), rien n'est installé → mode démo.
 'use strict';
 
+// Appel résilient : en début de session, la page peut échouer sur
+// « nothing exposed » tant que le main n'a pas fini d'exposer — on réessaie.
+async function safeCall(name, ...args) {
+  let err;
+  for (let i = 0; i < 50; i++) {
+    try {
+      return await window.bwv2.call(name, ...args);
+    } catch (e) {
+      err = e;
+      if (!/nothing exposed under/.test(String((e && e.message) || e))) throw e;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+  }
+  throw err;
+}
+
+/** Erreurs JS renderer → journal principal (startup.log) + console. */
+export function installErrorLog() {
+  const report = (kind, msg) => {
+    console.error('[opti-Muse]', kind, msg);
+    try {
+      if (window.bwv2) window.bwv2.call('invoke', 'app:log', [`${kind}: ${msg}`]).catch(() => {});
+    } catch {}
+  };
+  window.addEventListener('error', (e) => report('error', `${e.message} @${e.filename || '?'}:${e.lineno || '?'}`));
+  window.addEventListener('unhandledrejection', (e) => {
+    const r = e.reason;
+    report('unhandledrejection', (r && (r.message || r.stack)) || String(r));
+  });
+}
+
 function createBridgeApi() {
   const subs = new Map();
 
@@ -15,7 +46,7 @@ function createBridgeApi() {
     }
   };
 
-  const invoke = (ch, ...args) => window.bwv2.call('invoke', ch, args);
+  const invoke = (ch, ...args) => safeCall('invoke', ch, args);
 
   function on(ch, fn) {
     if (!subs.has(ch)) subs.set(ch, new Set());

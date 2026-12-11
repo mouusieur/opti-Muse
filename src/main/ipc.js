@@ -68,6 +68,12 @@ function register(getWindow) {
     }
   });
 
+  // — Journal renderer (erreurs JS côté page) —
+  handle('app:log', (_e, line) => {
+    require('./log').log('renderer:', Array.isArray(line) ? line.join(' ') : String(line));
+    return { ok: true };
+  });
+
   // — Relance élevée (redémarrage en administrateur) —
   handle('main:relaunch-elevated', async () => {
     if (!IS_WIN) return { ok: false, msg: 'Démo' };
