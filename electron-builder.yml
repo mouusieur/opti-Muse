@@ -1,9 +1,9 @@
 appId: com.optimuse.network
 productName: opti-Muse
+electronVersion: "35.2.0"
 copyright: Copyright © 2026 opti-Muse
 directories:
   output: release
-  buildResources: installer/assets
 files:
   - dist/**/*
   - electron/**/*
@@ -22,9 +22,6 @@ nsis:
   createDesktopShortcut: always
   createStartMenuShortcut: true
   shortcutName: opti-Muse
-  installerLanguages:
-    - fr_FR
-    - en_US
   language: "1036"
   include: installer/custom.nsh
   runAfterFinish: true
